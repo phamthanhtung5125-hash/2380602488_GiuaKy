@@ -1,0 +1,14 @@
+@using TOEIC.Web.Views.Shared.Components.SideBarUserArea
+@model SideBarUserAreaViewModel
+@{
+    var user = Model.LoginInformations.User;
+    var fullName = (user.Name + " " + user.Surname).Trim();
+}
+<div class="tz-user">
+    <div class="tz-user-name">@(string.IsNullOrWhiteSpace(fullName) ? user.UserName : fullName)</div>
+    <div class="tz-user-links">@user.UserName</div>
+    <div class="tz-user-links">
+        <a asp-controller="Users" asp-action="ChangePassword">Đổi mật khẩu</a> ·
+        <a asp-controller="Account" asp-action="Logout">Đăng xuất</a>
+    </div>
+</div>

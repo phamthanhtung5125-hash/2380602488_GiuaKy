@@ -1,0 +1,59 @@
+@using Abp.Configuration.Startup
+@using Abp.Web.Security.AntiForgery
+@using TOEIC
+@using TOEIC.Web.Resources
+@inject IAbpAntiForgeryManager AbpAntiForgeryManager
+@inject IWebResourceManager WebResourceManager
+@inject ILanguageManager LanguageManager
+@inject IMultiTenancyConfig MultiTenancyConfig
+@{
+    Layout = null;
+    AbpAntiForgeryManager.SetCookie(Context);
+
+    var pageTitle = !string.IsNullOrWhiteSpace(ViewBag.Title) ? ViewBag.Title + " / " : "";
+    pageTitle += "TOEIC Reading";
+
+    var hideTenantChange = ViewBag.HideTenantChange != null && ViewBag.HideTenantChange == true;
+    var showTenantChange = MultiTenancyConfig.IsEnabled && !hideTenantChange;
+}
+<!DOCTYPE html>
+<html lang="@LanguageManager.CurrentLanguage.Name">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="x-ua-compatible" content="ie=edge">
+
+    <title>@pageTitle</title>
+
+    @await Html.PartialAsync("_Styles.cshtml")
+    @RenderSection("styles", required: false)
+</head>
+<body class="hold-transition tz-login-page">
+    <div class="tz-login">
+        <div class="tz-login-brand">
+            <span class="tz-brand-logo">T</span>
+            <h1>TOEIC Reading</h1>
+            <p>Hệ thống quản lý đề thi dành cho giảng viên: import Word, xem trước, xuất bản và thống kê.</p>
+        </div>
+        <div class="tz-login-main">
+            <div>
+                <div class="tz-login-card">
+                    @RenderBody()
+                    @if (showTenantChange)
+                    {
+                        <div class="tz-login-extra">
+                            <vc:tenant-change></vc:tenant-change>
+                        </div>
+                    }
+                </div>
+                <div class="tz-login-foot">
+                    &copy; @DateTime.Now.Year TOEIC Reading · MSSV 2380602488 · Version @(AppVersionHelper.Version)
+                </div>
+            </div>
+        </div>
+    </div>
+    @await Html.PartialAsync("_Scripts.cshtml")
+    @RenderSection("scripts", required: false)
+    @WebResourceManager.RenderScripts()
+</body>
+</html>

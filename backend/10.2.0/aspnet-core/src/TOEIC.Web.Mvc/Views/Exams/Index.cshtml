@@ -1,0 +1,268 @@
+﻿@using TOEIC.Exams
+@using TOEIC.Web.Startup
+@model List<TOEIC.Exams.Dto.ExamListDto>
+@{
+    ViewBag.Title = "Quản lý đề thi";
+    ViewBag.CurrentPageName = PageNames.Exams;
+}
+
+<div class="tz-page">
+    <div class="tz-header">
+        <div class="tz-header-titles">
+            <h1 class="tz-title">Quản lý đề thi</h1>
+            <div class="tz-sub">Import, xem trước và xuất bản đề TOEIC Reading</div>
+        </div>
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#importExamModal">
+            <i class="fas fa-upload mr-1"></i> Import đề từ Word (.docx)
+        </button>
+    </div>
+
+    <div class="tz-upload" data-bs-toggle="modal" data-bs-target="#importExamModal" role="button">
+        <div class="tz-upload-title"><i class="fas fa-file-word mr-1"></i> Bấm để chọn file .docx và import đề thi</div>
+        <div class="tz-upload-sub">Hệ thống kiểm tra tag, đáp án, số thứ tự, trùng lặp. Sai định dạng sẽ hủy toàn bộ, không lưu CSDL.</div>
+    </div>
+
+    <div class="tz-card">
+        @if (!Model.Any())
+        {
+            <div class="tz-empty">
+                <i class="fas fa-folder-open"></i>
+                Chưa có đề thi nào. Hãy bấm <strong>Import đề từ Word (.docx)</strong> để tải lên đề thi 100 câu.
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="tz-table">
+                    <thead>
+                        <tr>
+                            <th>Tên đề</th>
+                            <th>Thời gian</th>
+                            <th>Số câu</th>
+                            <th>Thang điểm</th>
+                            <th>Trạng thái</th>
+                            <th>Lượt thi</th>
+                            <th class="text-right">Hành động</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var exam in Model)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="tz-strong">@exam.Title</div>
+                                    @if (!string.IsNullOrWhiteSpace(exam.SourceFileName))
+                                    {
+                                        <div class="tz-muted"><i class="far fa-file-word"></i> @exam.SourceFileName · @exam.CreationTime.ToString("dd/MM/yyyy HH:mm")</div>
+                                    }
+                                </td>
+                                <td>@exam.DurationMinutes phút</td>
+                                <td>@exam.TotalQuestions</td>
+                                <td>@exam.MaxScore</td>
+                                <td>
+                                    @if (exam.Status == ExamStatus.Published)
+                                    {
+                                        <span class="tz-badge tz-badge-green">Published</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="tz-badge tz-badge-amber">Draft</span>
+                                    }
+                                </td>
+                                <td>@exam.AttemptCount</td>
+                                <td>
+                                    <div class="tz-actions">
+                                        <a href="@Url.Action("Preview", "Exams", new { id = exam.Id })" class="btn btn-sm tz-btn-ghost">Xem trước</a>
+                                        @if (exam.Status == ExamStatus.Draft)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-success btn-publish" data-id="@exam.Id" data-title="@exam.Title">Cho phép thi</button>
+                                            <button type="button" class="btn btn-sm tz-btn-danger btn-delete" data-id="@exam.Id" data-title="@exam.Title">Xóa</button>
+                                        }
+                                        else
+                                        {
+                                            <span class="tz-lock"><i class="fas fa-lock mr-1"></i>Đã khóa chỉnh sửa</span>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Import Modal -->
+<div class="modal fade" id="importExamModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-xl" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Import đề thi TOEIC Reading (.docx)</h5>
+                <button type="button" class="close" data-bs-dismiss="modal" aria-label="Đóng"><span>&times;</span></button>
+            </div>
+            <form id="importExamForm" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <div class="modal-body">
+                    <div class="tz-alert tz-alert-blue">
+                        File Word phải có đủ bộ tag <code>[2380602488_*]</code>, đủ 100 câu (Part 5: 101–130, Part 6: 131–146, Part 7: 147–200), đủ 4 đáp án A–D và KEY.
+                        Nếu có bất kỳ lỗi nào, hệ thống sẽ <strong>hủy bỏ toàn bộ</strong> và không lưu vào CSDL.
+                    </div>
+                    <div class="row">
+                        <div class="form-group col-md-8">
+                            <label>Tên đề thi <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" name="title" id="examTitle" placeholder="VD: TOEIC Reading Test v03" required />
+                        </div>
+                        <div class="form-group col-md-2">
+                            <label>Thời gian (phút)</label>
+                            <input type="number" class="form-control" name="durationMinutes" value="75" min="1" required />
+                        </div>
+                        <div class="form-group col-md-2">
+                            <label>Thang điểm</label>
+                            <input type="number" class="form-control" name="maxScore" value="100" min="10" required />
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Mô tả</label>
+                        <input type="text" class="form-control" name="description" placeholder="Đề thi thử TOEIC Reading 100 câu..." />
+                    </div>
+                    <div class="form-group mb-0">
+                        <label>Chọn file Word (.docx) <span class="text-danger">*</span></label>
+                        <input type="file" class="form-control" name="file" id="docxFile" accept=".docx" required />
+                    </div>
+
+                    <div id="importErrorBox" class="d-none mt-4">
+                        <div class="tz-alert tz-alert-red mb-3">
+                            <i class="fas fa-exclamation-triangle mr-1"></i> <span id="importErrorSummary"></span>
+                        </div>
+                        <div class="tz-card" style="max-height: 340px; overflow-y: auto;">
+                            <table class="tz-table">
+                                <thead>
+                                    <tr>
+                                        <th>Vị trí</th>
+                                        <th>Loại lỗi</th>
+                                        <th>Mô tả</th>
+                                        <th>Gợi ý sửa</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="importErrorRows"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn tz-btn-ghost" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-primary" id="btnImportSubmit">
+                        <i class="fas fa-check mr-1"></i> Kiểm tra &amp; Import
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section scripts {
+<script>
+    $(function () {
+        function getAntiForgeryToken() {
+            return $('input[name="__RequestVerificationToken"]').val();
+        }
+        function esc(s) { return $('<div>').text(s == null ? '' : s).html(); }
+
+        // Tự điền tên đề theo tên file nếu giảng viên chưa nhập
+        $('#docxFile').on('change', function () {
+            var f = this.files && this.files[0];
+            if (f && !$('#examTitle').val()) {
+                $('#examTitle').val(f.name.replace(/\.docx$/i, '').replace(/_/g, ' '));
+            }
+        });
+
+        $('#importExamForm').on('submit', function (e) {
+            e.preventDefault();
+            var formData = new FormData(this);
+            var btn = $('#btnImportSubmit');
+            btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Đang phân tích...');
+            $('#importErrorBox').addClass('d-none');
+
+            $.ajax({
+                url: '@Url.Action("Import", "Exams")',
+                type: 'POST',
+                data: formData,
+                processData: false,
+                contentType: false,
+                headers: { 'RequestVerificationToken': getAntiForgeryToken() },
+                success: function (res) {
+                    var data = res.result || res;
+                    if (data.success) {
+                        abp.notify.success(data.message);
+                        window.location.href = '@Url.Action("Preview", "Exams")?id=' + data.examId;
+                    } else {
+                        $('#importErrorSummary').text(data.message || 'File không hợp lệ.');
+                        var tbody = $('#importErrorRows').empty();
+                        (data.errors || []).forEach(function (err) {
+                            tbody.append(
+                                '<tr>' +
+                                '<td class="tz-strong" style="white-space:nowrap">' + esc(err.location) + '</td>' +
+                                '<td><span class="tz-badge tz-badge-red">' + esc(err.errorType) + '</span></td>' +
+                                '<td>' + esc(err.message) + '</td>' +
+                                '<td class="text-muted">' + esc(err.suggestion) + '</td>' +
+                                '</tr>'
+                            );
+                        });
+                        $('#importErrorBox').removeClass('d-none');
+                    }
+                },
+                error: function () {
+                    abp.message.error('Lỗi hệ thống khi import file.');
+                },
+                complete: function () {
+                    btn.prop('disabled', false).html('<i class="fas fa-check mr-1"></i> Kiểm tra &amp; Import');
+                }
+            });
+        });
+
+        $('.btn-publish').on('click', function () {
+            var id = $(this).data('id');
+            var title = $(this).data('title');
+            abp.message.confirm(
+                'Hệ thống sẽ trộn câu hỏi Part 5 (theo cờ SHUFFLE_Q) và trộn đáp án A-D (theo cờ SHUFFLE_A), sau đó khóa chỉnh sửa và mở cho sinh viên thi.',
+                'Xuất bản đề "' + title + '"?',
+                function (isConfirmed) {
+                    if (!isConfirmed) return;
+                    $.ajax({
+                        url: '@Url.Action("Publish", "Exams")?id=' + id,
+                        type: 'POST',
+                        headers: { 'RequestVerificationToken': getAntiForgeryToken() },
+                        success: function (res) {
+                            var data = res.result || res;
+                            abp.notify.success(data.message || 'Đã xuất bản!');
+                            location.reload();
+                        },
+                        error: function (xhr) {
+                            var msg = (xhr.responseJSON && xhr.responseJSON.error && xhr.responseJSON.error.message) || 'Không thể xuất bản đề thi.';
+                            abp.message.error(msg);
+                        }
+                    });
+                }
+            );
+        });
+
+        $('.btn-delete').on('click', function () {
+            var id = $(this).data('id');
+            var title = $(this).data('title');
+            abp.message.confirm('Bạn có chắc muốn xóa đề "' + title + '"?', 'Xác nhận xóa', function (ok) {
+                if (!ok) return;
+                $.ajax({
+                    url: '@Url.Action("Delete", "Exams")?id=' + id,
+                    type: 'POST',
+                    headers: { 'RequestVerificationToken': getAntiForgeryToken() },
+                    success: function () {
+                        abp.notify.info('Đã xóa đề thi.');
+                        location.reload();
+                    }
+                });
+            });
+        });
+    });
+</script>
+}

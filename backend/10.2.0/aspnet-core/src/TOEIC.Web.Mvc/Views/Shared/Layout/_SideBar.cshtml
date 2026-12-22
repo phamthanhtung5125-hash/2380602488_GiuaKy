@@ -1,0 +1,9 @@
+@using TOEIC.Web.Views.Shared.Components.SideBarMenu
+@using TOEIC.Web.Views.Shared.Components.SideBarUserArea
+<aside class="main-sidebar sidebar-dark-primary">
+    <div class="sidebar">
+        @await Html.PartialAsync("_SideBar.Logo.cshtml")
+        @await Component.InvokeAsync(typeof(SideBarMenuViewComponent))
+        @await Component.InvokeAsync(typeof(SideBarUserAreaViewComponent))
+    </div>
+</aside>

@@ -1,0 +1,409 @@
+@using TOEIC.Exams
+@using TOEIC.Exams.Dto
+@using TOEIC.Web.Startup
+@model TOEIC.Exams.Dto.ExamDetailDto
+@{
+    ViewBag.Title = "Xem trước: " + Model.Title;
+    ViewBag.CurrentPageName = PageNames.Exams;
+    bool isDraft = Model.Status == ExamStatus.Draft;
+    var firstPart = Model.Parts.FirstOrDefault()?.PartNumber ?? 5;
+}
+
+@functions {
+    static string PartRange(int partNumber) => partNumber switch
+    {
+        5 => "101–130",
+        6 => "131–146",
+        7 => "147–200",
+        _ => ""
+    };
+}
+
+@{
+    void RenderQuestion(QuestionDto q, bool showShuffleQ)
+    {
+        <div class="tz-q question-card" data-qid="@q.Id">
+            <div class="tz-q-head">
+                <span class="tz-q-num">Câu @q.QuestionNumber</span>
+                @if (showShuffleQ)
+                {
+                    <span class="tz-badge @(q.AllowShuffleQuestion ? "tz-badge-blue" : "tz-badge-gray")">Hoán vị câu: @(q.AllowShuffleQuestion ? "Có" : "Không")</span>
+                }
+                <span class="tz-badge @(q.AllowShuffleAnswer ? "tz-badge-blue" : "tz-badge-gray")">Hoán vị đáp án: @(q.AllowShuffleAnswer ? "Có" : "Không")</span>
+                @if (isDraft)
+                {
+                    <button type="button" class="btn btn-sm tz-btn-ghost btn-edit-q"
+                            data-json='@Html.Raw(System.Text.Json.JsonSerializer.Serialize(q))'>
+                        <i class="fas fa-pen mr-1"></i>Sửa
+                    </button>
+                }
+            </div>
+            @if (!string.IsNullOrWhiteSpace(q.Content))
+            {
+                <div class="tz-q-content">@q.Content</div>
+            }
+            <div class="tz-opts">
+                @foreach (var opt in q.Options)
+                {
+                    <div class="tz-opt @(opt.IsCorrect ? "correct" : "")">
+                        <span class="tz-opt-key">@(opt.OptionKey).</span>
+                        <span class="tz-opt-text">@opt.Content</span>
+                        @if (opt.IsCorrect)
+                        {
+                            <span class="tz-badge tz-badge-solid-green"><i class="fas fa-check"></i> Đáp án đúng</span>
+                        }
+                    </div>
+                }
+            </div>
+            @if (!string.IsNullOrWhiteSpace(q.Hint))
+            {
+                <div class="tz-hint">
+                    <div class="tz-hint-title"><i class="fas fa-lightbulb mr-1"></i>Gợi ý</div>
+                    <div>@q.Hint</div>
+                </div>
+            }
+        </div>
+    }
+}
+
+@Html.AntiForgeryToken()
+
+<div class="tz-page">
+    <div class="tz-header">
+        <div class="tz-header-titles">
+            <h1 class="tz-title">@Model.Title</h1>
+            <div class="tz-sub">@Model.DurationMinutes phút · @Model.TotalQuestions câu · Thang điểm @Model.MaxScore@(string.IsNullOrWhiteSpace(Model.Description) ? "" : " · " + Model.Description)</div>
+        </div>
+        @if (isDraft)
+        {
+            <span class="tz-badge tz-badge-amber">Draft</span>
+        }
+        else
+        {
+            <span class="tz-badge tz-badge-green">Published</span>
+        }
+        <a href="@Url.Action("Index", "Exams")" class="btn tz-btn-ghost"><i class="fas fa-arrow-left mr-1"></i>Danh sách</a>
+        @if (isDraft)
+        {
+            <button type="button" class="btn tz-btn-ghost" data-bs-toggle="modal" data-bs-target="#editMetaModal">Sửa thông tin</button>
+            <button type="button" class="btn btn-success" id="btnPublishExam">Cho phép thi (Xuất bản)</button>
+            <button type="button" class="btn tz-btn-danger" id="btnDeleteExam">Xóa</button>
+        }
+    </div>
+
+    @if (!isDraft)
+    {
+        <div class="tz-alert tz-alert-green">
+            <i class="fas fa-lock mr-1"></i> Đề đã xuất bản lúc <strong>@Model.PublishedAt?.ToString("dd/MM/yyyy HH:mm")</strong>. Nội dung đã khóa chỉnh sửa để đảm bảo nhất quán khi sinh viên làm bài.
+        </div>
+    }
+
+    <div class="tz-tabs">
+        @foreach (var part in Model.Parts)
+        {
+            <div class="tz-tab @(part.PartNumber == firstPart ? "active" : "")" data-part="@part.PartNumber">
+                Part @part.PartNumber (@PartRange(part.PartNumber))
+            </div>
+        }
+    </div>
+
+    @foreach (var part in Model.Parts)
+    {
+        <div class="tz-part" data-part="@part.PartNumber" style="@(part.PartNumber == firstPart ? "" : "display:none")">
+            @if (!string.IsNullOrWhiteSpace(part.Directions))
+            {
+                <div class="tz-part-dir">@part.Directions</div>
+            }
+
+            @foreach (var q in part.StandaloneQuestions)
+            {
+                RenderQuestion(q, true);
+            }
+
+            @foreach (var pg in part.PassageGroups)
+            {
+                <div class="tz-passage">
+                    <div class="tz-passage-head">
+                        <span>@pg.Title</span>
+                        @if (isDraft)
+                        {
+                            <button type="button" class="btn btn-sm tz-btn-ghost btn-edit-passage"
+                                    data-id="@pg.Id" data-title="@pg.Title" data-content="@pg.ContentText">
+                                <i class="fas fa-pen mr-1"></i>Sửa bài đọc
+                            </button>
+                        }
+                    </div>
+                    <div class="tz-passage-body">
+                        @foreach (var imgUrl in pg.ImageUrls)
+                        {
+                            <div class="text-center"><img src="@imgUrl" alt="Ảnh bài đọc" class="tz-passage-img" /></div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(pg.ContentText))
+                        {
+                            <pre class="tz-passage-text">@pg.ContentText</pre>
+                        }
+                        @foreach (var q in pg.Questions)
+                        {
+                            RenderQuestion(q, false);
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Edit Meta Modal -->
+<div class="modal fade" id="editMetaModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Sửa thông tin đề thi</h5>
+                <button type="button" class="close" data-bs-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Tên đề thi</label>
+                    <input type="text" class="form-control" id="metaTitle" value="@Model.Title" />
+                </div>
+                <div class="form-group">
+                    <label>Mô tả</label>
+                    <input type="text" class="form-control" id="metaDesc" value="@Model.Description" />
+                </div>
+                <div class="row">
+                    <div class="form-group col-md-6">
+                        <label>Thời gian (phút)</label>
+                        <input type="number" class="form-control" id="metaDuration" value="@Model.DurationMinutes" min="1" />
+                    </div>
+                    <div class="form-group col-md-6">
+                        <label>Thang điểm</label>
+                        <input type="number" class="form-control" id="metaMaxScore" value="@Model.MaxScore" min="10" />
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn tz-btn-ghost" data-bs-dismiss="modal">Hủy</button>
+                <button type="button" class="btn btn-primary" id="btnSaveMeta">Lưu</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Question Modal -->
+<div class="modal fade" id="editQuestionModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Chỉnh sửa câu <span id="editQNum"></span></h5>
+                <button type="button" class="close" data-bs-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editQId" />
+                <div class="form-group">
+                    <label>Nội dung câu hỏi</label>
+                    <textarea class="form-control" id="editQContent" rows="2"></textarea>
+                </div>
+                <div class="row">
+                    <div class="form-group col-md-6"><label>Đáp án A</label><input type="text" class="form-control" id="editOptA" /></div>
+                    <div class="form-group col-md-6"><label>Đáp án B</label><input type="text" class="form-control" id="editOptB" /></div>
+                    <div class="form-group col-md-6"><label>Đáp án C</label><input type="text" class="form-control" id="editOptC" /></div>
+                    <div class="form-group col-md-6"><label>Đáp án D</label><input type="text" class="form-control" id="editOptD" /></div>
+                </div>
+                <div class="row align-items-end">
+                    <div class="form-group col-md-4">
+                        <label>Đáp án đúng</label>
+                        <select class="form-control" id="editCorrectKey">
+                            <option value="A">A</option>
+                            <option value="B">B</option>
+                            <option value="C">C</option>
+                            <option value="D">D</option>
+                        </select>
+                    </div>
+                    <div class="form-group col-md-4">
+                        <div class="icheck-primary">
+                            <input type="checkbox" id="editShuffleQ" />
+                            <label for="editShuffleQ">Hoán vị câu (Part 5)</label>
+                        </div>
+                    </div>
+                    <div class="form-group col-md-4">
+                        <div class="icheck-primary">
+                            <input type="checkbox" id="editShuffleA" />
+                            <label for="editShuffleA">Hoán vị đáp án</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-group mb-0">
+                    <label>Gợi ý / Giải thích</label>
+                    <textarea class="form-control" id="editHint" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn tz-btn-ghost" data-bs-dismiss="modal">Hủy</button>
+                <button type="button" class="btn btn-primary" id="btnSaveQuestion">Lưu thay đổi</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Passage Modal -->
+<div class="modal fade" id="editPassageModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Chỉnh sửa bài đọc</h5>
+                <button type="button" class="close" data-bs-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editPassageId" />
+                <div class="form-group">
+                    <label>Tiêu đề</label>
+                    <input type="text" class="form-control" id="editPassageTitle" />
+                </div>
+                <div class="form-group mb-0">
+                    <label>Nội dung bài đọc</label>
+                    <textarea class="form-control" id="editPassageContent" rows="12"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn tz-btn-ghost" data-bs-dismiss="modal">Hủy</button>
+                <button type="button" class="btn btn-primary" id="btnSavePassage">Lưu bài đọc</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section scripts {
+<script>
+    $(function () {
+        var token = $('input[name="__RequestVerificationToken"]').val();
+        function onError(xhr) {
+            var msg = (xhr.responseJSON && xhr.responseJSON.error && xhr.responseJSON.error.message) || 'Có lỗi xảy ra, vui lòng thử lại.';
+            abp.message.error(msg);
+        }
+        function showModal(id) { bootstrap.Modal.getOrCreateInstance(document.getElementById(id)).show(); }
+
+        // Tabs Part 5/6/7
+        $('.tz-tab').on('click', function () {
+            var p = $(this).data('part');
+            $('.tz-tab').removeClass('active');
+            $(this).addClass('active');
+            $('.tz-part').hide().filter('[data-part="' + p + '"]').show();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+
+        $('#btnSaveMeta').on('click', function () {
+            $.ajax({
+                url: '@Url.Action("UpdateMeta", "Exams")',
+                type: 'POST',
+                contentType: 'application/json',
+                headers: { 'RequestVerificationToken': token },
+                data: JSON.stringify({
+                    id: @Model.Id,
+                    title: $('#metaTitle').val(),
+                    description: $('#metaDesc').val(),
+                    durationMinutes: parseInt($('#metaDuration').val(), 10),
+                    maxScore: parseInt($('#metaMaxScore').val(), 10)
+                }),
+                success: function () { abp.notify.success('Đã lưu thông tin đề.'); location.reload(); },
+                error: onError
+            });
+        });
+
+        $('.btn-edit-q').on('click', function () {
+            var q = $(this).data('json');
+            $('#editQId').val(q.Id);
+            $('#editQNum').text(q.QuestionNumber);
+            $('#editQContent').val(q.Content);
+            $('#editCorrectKey').val(q.CorrectOptionKey);
+            $('#editHint').val(q.Hint);
+            $('#editShuffleQ').prop('checked', q.AllowShuffleQuestion);
+            $('#editShuffleA').prop('checked', q.AllowShuffleAnswer);
+            (q.Options || []).forEach(function (o) {
+                $('#editOpt' + o.OptionKey).val(o.Content).data('optid', o.Id);
+            });
+            showModal('editQuestionModal');
+        });
+
+        $('#btnSaveQuestion').on('click', function () {
+            var payload = {
+                id: parseInt($('#editQId').val(), 10),
+                content: $('#editQContent').val(),
+                correctOptionKey: $('#editCorrectKey').val(),
+                hint: $('#editHint').val(),
+                allowShuffleQuestion: $('#editShuffleQ').is(':checked'),
+                allowShuffleAnswer: $('#editShuffleA').is(':checked'),
+                options: ['A', 'B', 'C', 'D'].map(function (k) {
+                    var el = $('#editOpt' + k);
+                    return { id: el.data('optid'), optionKey: k, content: el.val() };
+                })
+            };
+            $.ajax({
+                url: '@Url.Action("UpdateQuestion", "Exams")',
+                type: 'POST',
+                contentType: 'application/json',
+                headers: { 'RequestVerificationToken': token },
+                data: JSON.stringify(payload),
+                success: function () { abp.notify.success('Đã cập nhật câu hỏi.'); location.reload(); },
+                error: onError
+            });
+        });
+
+        $('.btn-edit-passage').on('click', function () {
+            $('#editPassageId').val($(this).data('id'));
+            $('#editPassageTitle').val($(this).data('title'));
+            $('#editPassageContent').val($(this).data('content'));
+            showModal('editPassageModal');
+        });
+
+        $('#btnSavePassage').on('click', function () {
+            $.ajax({
+                url: '@Url.Action("UpdatePassage", "Exams")',
+                type: 'POST',
+                contentType: 'application/json',
+                headers: { 'RequestVerificationToken': token },
+                data: JSON.stringify({
+                    id: parseInt($('#editPassageId').val(), 10),
+                    title: $('#editPassageTitle').val(),
+                    contentText: $('#editPassageContent').val()
+                }),
+                success: function () { abp.notify.success('Đã cập nhật bài đọc.'); location.reload(); },
+                error: onError
+            });
+        });
+
+        $('#btnPublishExam').on('click', function () {
+            abp.message.confirm(
+                'Hệ thống sẽ trộn câu Part 5 và trộn đáp án A–D theo cờ hoán vị, rồi mở cho sinh viên thi. Sau bước này không thể chỉnh sửa nội dung.',
+                'Xuất bản đề thi?',
+                function (ok) {
+                    if (!ok) return;
+                    $.ajax({
+                        url: '@Url.Action("Publish", "Exams")?id=@Model.Id',
+                        type: 'POST',
+                        headers: { 'RequestVerificationToken': token },
+                        success: function (res) {
+                            abp.notify.success((res.result || res).message || 'Đã xuất bản!');
+                            location.reload();
+                        },
+                        error: onError
+                    });
+                }
+            );
+        });
+
+        $('#btnDeleteExam').on('click', function () {
+            var examTitle = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Title));
+            abp.message.confirm('Bạn có chắc muốn xóa đề "' + examTitle + '"?', 'Xác nhận xóa', function (ok) {
+                if (!ok) return;
+                $.ajax({
+                    url: '@Url.Action("Delete", "Exams")?id=@Model.Id',
+                    type: 'POST',
+                    headers: { 'RequestVerificationToken': token },
+                    success: function () { window.location.href = '@Url.Action("Index", "Exams")'; },
+                    error: onError
+                });
+            });
+        });
+    });
+</script>
+}

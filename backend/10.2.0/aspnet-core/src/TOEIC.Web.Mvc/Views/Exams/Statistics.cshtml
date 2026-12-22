@@ -1,0 +1,161 @@
+@using TOEIC.Web.Startup
+@model TOEIC.Exams.Dto.ExamStatisticsOverviewDto
+@{
+    ViewBag.Title = "Thống kê & Phân tích";
+    ViewBag.CurrentPageName = PageNames.Statistics;
+    long? selectedExamId = ViewBag.SelectedExamId;
+    var hasAttempts = Model.TotalAttempts > 0;
+}
+
+<div class="tz-page">
+    <div class="tz-header">
+        <div class="tz-header-titles">
+            <h1 class="tz-title">Thống kê &amp; Phân tích</h1>
+            <div class="tz-sub">Kết quả làm bài của sinh viên theo đề</div>
+        </div>
+        <form method="get" action="@Url.Action("Statistics", "Exams")" class="d-flex align-items-center" style="gap:8px">
+            <label class="mb-0 text-nowrap" style="color:var(--tz-mute)">Lọc theo đề</label>
+            <select name="examId" class="form-control" style="min-width:240px" onchange="this.form.submit()">
+                <option value="">Tất cả đề thi</option>
+                @foreach (var e in Model.ExamStats)
+                {
+                    if (selectedExamId == e.ExamId)
+                    {
+                        <option value="@e.ExamId" selected>@e.Title</option>
+                    }
+                    else
+                    {
+                        <option value="@e.ExamId">@e.Title</option>
+                    }
+                }
+            </select>
+        </form>
+    </div>
+
+    <div class="tz-kpis">
+        <div class="tz-kpi">
+            <div class="tz-kpi-label">Lượt làm bài</div>
+            <div class="tz-kpi-value tz-c-blue">@Model.TotalAttempts</div>
+        </div>
+        <div class="tz-kpi">
+            <div class="tz-kpi-label">Điểm trung bình</div>
+            <div class="tz-kpi-value tz-c-green">@Model.OverallAverageScore.ToString("0.#") <span style="font-size:18px;color:var(--tz-mute)">/ 100</span></div>
+        </div>
+        <div class="tz-kpi">
+            <div class="tz-kpi-label">Đề đã xuất bản</div>
+            <div class="tz-kpi-value tz-c-amber">@Model.PublishedExams <span style="font-size:18px;color:var(--tz-mute)">/ @Model.TotalExams đề</span></div>
+        </div>
+    </div>
+
+    <div class="tz-grid-2">
+        <div class="tz-card">
+            <div class="tz-card-body">
+                <h3 class="tz-card-title">Phổ điểm sinh viên</h3>
+                @if (hasAttempts)
+                {
+                    <div style="height:300px"><canvas id="scoreDistChart"></canvas></div>
+                }
+                else
+                {
+                    <div class="tz-empty"><i class="fas fa-chart-bar"></i>Chưa có lượt làm bài nào.</div>
+                }
+            </div>
+        </div>
+        <div class="tz-card">
+            <div class="tz-card-body">
+                <h3 class="tz-card-title">Top 10 câu sai nhiều nhất</h3>
+                @if (!Model.TopWrongQuestions.Any())
+                {
+                    <div class="tz-empty"><i class="fas fa-check-circle"></i>Chưa có dữ liệu câu trả lời sai.</div>
+                }
+                else
+                {
+                    int rank = 1;
+                    foreach (var q in Model.TopWrongQuestions)
+                    {
+                        <div class="tz-rank-row">
+                            <div class="tz-rank">@(rank++)</div>
+                            <div class="tz-rank-main">
+                                <div class="tz-rank-title">Câu @q.QuestionNumber · Part @q.PartNumber</div>
+                                <div class="tz-rank-sub" title="@q.QuestionContent">@q.ExamTitle@(string.IsNullOrWhiteSpace(q.QuestionContent) ? "" : " — " + q.QuestionContent)</div>
+                                <div class="tz-progress"><div style="width:@(q.WrongRatePercent.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></div></div>
+                            </div>
+                            <span class="tz-badge tz-badge-red">@q.WrongRatePercent.ToString("0.#")% sai</span>
+                            <span class="tz-muted" style="font-size:12px;color:var(--tz-mute);white-space:nowrap">@q.WrongCount/@q.TotalAttempts</span>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="tz-card">
+        <div class="tz-card-body">
+            <h3 class="tz-card-title">Số lượt thi &amp; điểm trung bình theo đề</h3>
+            @if (Model.ExamStats.Any())
+            {
+                <div style="height:280px"><canvas id="examStatsChart"></canvas></div>
+            }
+            else
+            {
+                <div class="tz-empty"><i class="fas fa-file-alt"></i>Chưa có đề thi nào.</div>
+            }
+        </div>
+    </div>
+</div>
+
+@section scripts {
+<script src="~/libs-ext/chartjs/chart.umd.js" asp-append-version="true"></script>
+<script>
+    $(function () {
+        if (typeof Chart === 'undefined') return;
+        Chart.defaults.font.family = 'Inter, "Segoe UI", system-ui, sans-serif';
+        Chart.defaults.color = '#6B7891';
+
+        var examStats = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ExamStats));
+        var distStats = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ScoreDistribution));
+        var grid = { color: '#EEF1F5' };
+
+        var distEl = document.getElementById('scoreDistChart');
+        if (distEl) {
+            new Chart(distEl, {
+                type: 'bar',
+                data: {
+                    labels: distStats.map(function (x) { return x.Label; }),
+                    datasets: [{
+                        label: 'Số bài thi',
+                        data: distStats.map(function (x) { return x.Count; }),
+                        backgroundColor: '#2F80ED',
+                        borderRadius: 6,
+                        maxBarThickness: 56
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { stepSize: 1 }, grid: grid } }
+                }
+            });
+        }
+
+        var examEl = document.getElementById('examStatsChart');
+        if (examEl) {
+            new Chart(examEl, {
+                type: 'bar',
+                data: {
+                    labels: examStats.map(function (x) { return x.Title; }),
+                    datasets: [
+                        { label: 'Lượt làm bài', data: examStats.map(function (x) { return x.AttemptCount; }), backgroundColor: '#2F80ED', borderRadius: 6, maxBarThickness: 48 },
+                        { label: 'Điểm TB (/100)', data: examStats.map(function (x) { return Math.round(x.AverageScore * 10) / 10; }), backgroundColor: '#21A666', borderRadius: 6, maxBarThickness: 48 }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } } },
+                    scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: grid } }
+                }
+            });
+        }
+    });
+</script>
+}
